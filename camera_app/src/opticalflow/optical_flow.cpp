@@ -11,7 +11,7 @@
 static constexpr uint64_t ATTITUDE_TIMEOUT_MS = 1000;
 static constexpr uint64_t NO_FRAMES_MS = 1000;
 static constexpr unsigned FRAME_TIMEOUT_MS = 200;
-static constexpr unsigned DISABLED_WAIT_MS = 1000, NOT_DOWN_WAIT_MS = 100;
+static constexpr unsigned DISABLED_WAIT_MS = 1000;
 
 static uint64_t monotonic_us()
 {
@@ -101,7 +101,9 @@ void APC_OpticalFlow::publish(const ca_flow_sample &sample)
     _queue[(_queue_head + _queue_count++) % QUEUE] = sample;
 }
 
-// Without a fresh gimbal attitude, flow is sent.
+// Without a fresh gimbal attitude the camera counts as facing down. When it
+// does not face down, flow is still sent with quality 0: the flight controller
+// keeps the sensor healthy but does not fuse it.
 bool APC_OpticalFlow::facing_down(const ca_optical_flow_config &config, float &tilt_rad)
 {
     tilt_rad = NAN;
@@ -135,14 +137,6 @@ void APC_OpticalFlow::run()
             continue;
         }
         _lock.unlock();
-        float tilt_rad;
-        if (!facing_down(config, tilt_rad)) {
-            ca_flow_engine_reset(_engine);
-            _state = CA_FLOW_STATE_NOT_DOWN;
-            APC_LockGuard guard(_lock);
-            if (!_quit && current == _generation) _wake.wait_until(_lock, realtime_after_ms(NOT_DOWN_WAIT_MS));
-            continue;
-        }
         if (!_media->flow_frame(*_frame, FRAME_TIMEOUT_MS)) {
             if (monotonic_us() > last_frame_us + NO_FRAMES_MS * 1000) {
                 ca_flow_engine_reset(_engine);
@@ -154,6 +148,8 @@ void APC_OpticalFlow::run()
         last_frame_us = began;
         const ca_flow_result r = ca_flow_engine_update(_engine, *_frame);
         const uint64_t processed = monotonic_us();
+        float tilt_rad;
+        const bool down = facing_down(config, tilt_rad);
         const float focal_px = ca_flow_focal_px(_frame->source_width, _hfov_deg);
         ca_flow_sample sample;
         const bool valid = r.status == CA_FLOW_OK && r.dt_s > 0 && r.dt_s < CA_FLOW_MAX_DT_S && focal_px > 0;
@@ -162,10 +158,10 @@ void APC_OpticalFlow::run()
             sample.flow_x = truncate_px(r.flow_x_px); sample.flow_y = truncate_px(r.flow_y_px);
             sample.rate_x = ca_flow_rate(r.flow_x_px, focal_px, r.dt_s);
             sample.rate_y = ca_flow_rate(r.flow_y_px, focal_px, r.dt_s);
-            sample.quality = 255;
+            sample.quality = down ? 255 : 0;
             publish(sample);
         }
-        _state = CA_FLOW_STATE_RUNNING;
+        _state = down ? CA_FLOW_STATE_RUNNING : CA_FLOW_STATE_NOT_DOWN;
         constexpr float deg = 57.295779513f;
         CA_BINLOG(CA_LOG_FLOW, ca_log_flow, .frame_us = _frame->timestamp_us,
             .result = uint8_t(r.status), .sent = uint8_t(valid),

@@ -1312,10 +1312,10 @@ static constexpr Translations translations = [] {
     result[S_P_FLOW_MAX_TILT] = {"Optical flow maximum tilt (degrees)", "光流最大倾斜角（度）", "オプティカルフロー最大傾斜（度）"};
     result[S_H_FLOW_MAX_TILT] = {"Flow is sent only while the camera points within this angle of straight down. Default 10.", "仅当相机指向与正下方的夹角在此范围内时发送光流。默认 10。", "カメラが真下からこの角度以内を向いている間だけフローを送信します。初期値は 10 です。"};
     result[S_P_FLOW_GIMBAL_CHECK] = {"Optical flow gimbal check", "光流云台检查", "オプティカルフローのジンバル確認"};
-    result[S_H_FLOW_GIMBAL_CHECK] = {"Use the gimbal attitude to check that the camera points down. Without a gimbal attitude, or when disabled, flow is always sent.", "使用云台姿态检查相机是否朝下。没有云台姿态或禁用时，始终发送光流。", "ジンバル姿勢でカメラが下を向いているか確認します。ジンバル姿勢がない場合や無効の場合は常に送信します。"};
+    result[S_H_FLOW_GIMBAL_CHECK] = {"Use the gimbal attitude to check that the camera points down. When it does not, flow is still sent but with quality 0, so the flight controller does not use it. Without a gimbal attitude, or when disabled, quality is always 255.", "使用云台姿态检查相机是否朝下。相机未朝下时仍发送光流，但质量为 0，飞控不会使用。没有云台姿态或禁用时，质量始终为 255。", "ジンバル姿勢でカメラが下を向いているか確認します。下を向いていない場合も品質 0 で送信し、フライトコントローラーは使用しません。ジンバル姿勢がない場合や無効の場合、品質は常に 255 です。"};
     result[S_PARAMS_FLOW] = {"OpticalFlow", "OpticalFlow", "OpticalFlow"};
     result[S_FLOW_LIVE] = {"Live status", "实时状态", "ライブ状態"};
-    result[S_FLOW_LIVE_HELP] = {"Updates twice a second. Flow X / Y is the image motion between frames in source pixels; the arrow shows its direction. The flight controller needs FLOW_TYPE = 5.", "每秒更新两次。光流 X / Y 为相邻帧之间的图像运动（源像素），箭头表示方向。飞控需设置 FLOW_TYPE = 5。", "1 秒に 2 回更新します。フロー X / Y はフレーム間の画像の動き（ソース画素）で、矢印はその方向を示します。フライトコントローラーには FLOW_TYPE = 5 が必要です。"};
+    result[S_FLOW_LIVE_HELP] = {"Updates twice a second. Flow X / Y is the image motion between frames in source pixels; the arrow shows its direction. Flow is opposite to the vehicle's movement. The flight controller needs FLOW_TYPE = 5.", "每秒更新两次。光流 X / Y 为相邻帧之间的图像运动（源像素），箭头表示方向。光流方向与飞行器运动方向相反。飞控需设置 FLOW_TYPE = 5。", "1 秒に 2 回更新します。フロー X / Y はフレーム間の画像の動き（ソース画素）で、矢印はその方向を示します。フローは機体の移動と逆向きです。フライトコントローラーには FLOW_TYPE = 5 が必要です。"};
     result[S_FLOW_UPDATE_RATE] = {"Update rate", "更新频率", "更新レート"};
     result[S_FLOW_XY] = {"Flow X / Y (pixels)", "光流 X / Y（像素）", "フロー X / Y（画素）"};
     result[S_FLOW_RATE_XY] = {"Flow rate X / Y (rad/s)", "光流角速度 X / Y（rad/s）", "フローレート X / Y（rad/s）"};
