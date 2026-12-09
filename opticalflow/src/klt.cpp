@@ -1,6 +1,4 @@
-// Pyramidal KLT optical flow. Each step follows the OpenCV 4 function named in
-// its comment, in floating point, so the flow matches the OpenCV engine this
-// replaces: borders, scaling and stopping rules are OpenCV's.
+// Each step follows the OpenCV 4 function named in its comment.
 #include "opticalflow/klt.h"
 
 #include <algorithm>
@@ -214,9 +212,7 @@ void KLTTracker::State::scharr(const Plane &plane, Gradient &out)
     }
 }
 
-// goodFeaturesToTrack() without the Harris option: cornerMinEigenVal() (3x3
-// Sobel, unnormalised box of corner_block), threshold, 3x3 local maxima, then
-// strongest first at least corner_distance apart.
+// goodFeaturesToTrack() with cornerMinEigenVal() (no Harris).
 int KLTTracker::State::find_corners()
 {
     const Plane &p = previous->level[0];

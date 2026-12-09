@@ -1,9 +1,6 @@
 #pragma once
-// Pyramidal Kanade-Lucas-Tomasi optical flow in plain C++: Shi-Tomasi corners
-// on the previous frame, tracked into the current one. It follows OpenCV's
-// goodFeaturesToTrack() and calcOpticalFlowPyrLK() so every camera gets the
-// same flow. No exceptions, RTTI or third-party code; memory is allocated by
-// init() only.
+// Pyramidal KLT optical flow matching OpenCV's goodFeaturesToTrack() and
+// calcOpticalFlowPyrLK(). Memory is allocated by init() only.
 #include <cstdint>
 #include <memory>
 
