@@ -136,7 +136,6 @@ jobs:
         run: make -C camera_app system-stats-test
       - name: Test Raspberry Pi image controls, CADDX gimbal and JPEG stills, and build against libcamera 0.2
         run: |
-          sudo apt-get install -y pkg-config libopencv-dev
           make -C camera_app rpi_libcam_caddx-test uploader-test rpi-upload-test tests/camera-app-rpi-host
           python3 camera_app/tests/test_rpi_rate_tracking.py camera_app/tests/camera-app-rpi-host
           make -C web rpi-web-test

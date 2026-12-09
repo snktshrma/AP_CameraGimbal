@@ -79,12 +79,9 @@ MAVLINK_STAMP := build/$(CAMERA_BACKEND)/mavlink-dialect
 MAVLINK_DEPS := $(APCAM_HEADERS) $(MAVLINK_HEADER) $(MAVLINK_STAMP) include/camera_app/mavlink.h
 MAVLINK_CPPFLAGS := -I$(MAVLINK_GEN_DIR) -DCA_MAVLINK_DIALECT=$(MAVLINK_DIALECT)
 
-# Optical flow: OpenCV from Raspberry Pi OS libopencv-dev.
-PKG_CONFIG ?= pkg-config
-OPENCV_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags opencv4)
-OPENCV_LIBS ?= -lopencv_video -lopencv_imgproc -lopencv_core
-OPENCV_ISYSTEM = $(patsubst -I%,-isystem %,$(OPENCV_CFLAGS))
-OPTICAL_FLOW_SOURCES := src/opticalflow/optical_flow.cpp src/opticalflow/flow_lk.cpp
+# Optical flow: the KLT tracker from the opticalflow library at the top of the repository.
+OPTICALFLOW_ROOT := ../opticalflow
+OPTICAL_FLOW_SOURCES := src/opticalflow/optical_flow.cpp src/opticalflow/flow_klt.cpp $(OPTICALFLOW_ROOT)/src/klt.cpp
 
 # rpi_libcam_caddx combines the Raspberry Pi media backend with the CADDX gimbal.
 ifeq ($(CAMERA_BACKEND),rpi_libcam_caddx)
@@ -94,7 +91,7 @@ else
 BACKEND_DIR := src/backends/$(CAMERA_BACKEND)
 CONTROL_DIR := $(BACKEND_DIR)
 endif
-CPPFLAGS = -Ibuild $(APCAM_CPPFLAGS) -Iinclude -I$(BACKEND_DIR) $(MAVLINK_CPPFLAGS)
+CPPFLAGS = -Ibuild $(APCAM_CPPFLAGS) -Iinclude -I$(BACKEND_DIR) -I$(OPTICALFLOW_ROOT)/include $(MAVLINK_CPPFLAGS)
 # Required language/runtime settings follow user flags, including command-line overrides.
 override CXXFLAGS += -std=gnu++17 -fno-exceptions -fno-rtti -Wno-missing-field-initializers
 APP_CXXFLAGS = $(filter-out -std=%,$(CFLAGS)) $(CXXFLAGS)
@@ -253,7 +250,7 @@ A8_HOST_SOURCES := $(filter-out src/backends/mt11/control.cpp \
 # RPi target with stub media, for host tests of its MAVLink behaviour.
 RPI_HOST_TARGET := tests/camera-app-rpi-host
 RPI_HOST_SOURCES := $(filter-out $(CONTROL_DIR)/control.cpp src/protocol/unigcs.cpp,$(COMMON_SOURCES)) \
-	src/backends/caddx/control.cpp src/media/stub.cpp src/upload/uploader.cpp src/upload/https.cpp src/upload/gdrive.cpp src/upload/dropbox.cpp src/upload/backend.cpp src/opticalflow/optical_flow.cpp
+	src/backends/caddx/control.cpp src/media/stub.cpp src/upload/uploader.cpp src/upload/https.cpp src/upload/gdrive.cpp src/upload/dropbox.cpp src/upload/backend.cpp $(OPTICAL_FLOW_SOURCES)
 SITL_VARIANT := $(if $(filter mt11,$(CAMERA_BACKEND)),sitl,$(CAMERA_BACKEND)-sitl)
 SITL_TARGET ?= ../build/$(SITL_VARIANT)/camera-app
 SITL_OBJDIR ?= build/$(SITL_VARIANT)
@@ -383,12 +380,10 @@ $(TARGET): Makefile $(OBJECTS) $(if $(UPLOAD_ANY),$(UPLOAD_MBEDTLS)/stamp)
 	$(call progress,Linking $@)
 	$(CXX) $(APP_CXXFLAGS) $(LDFLAGS) -o $@ $(OBJECTS) -Wl,--gc-sections \
 		-Wl,--no-as-needed $(if $(filter c11,$(CAMERA_BACKEND)),$(C11_LIBDIR)/libc.so.6 -lm,-lpthread -lm -ldl) $(TARGET_LINK_FLAGS) $(if $(filter a8 zr10 z1mini c11,$(CAMERA_BACKEND)),-static-libstdc++ -static-libgcc) \
-		$(if $(filter rpi_libcam_caddx,$(CAMERA_BACKEND)),$(LIBCAMERA_LIBS) $(LIBJPEG_LIBS) $(OPENCV_LIBS)) $(if $(UPLOAD_ANY),$(UPLOAD_MBEDTLS_LIBS))
+		$(if $(filter rpi_libcam_caddx,$(CAMERA_BACKEND)),$(LIBCAMERA_LIBS) $(LIBJPEG_LIBS)) $(if $(UPLOAD_ANY),$(UPLOAD_MBEDTLS_LIBS))
 
 # The upload code includes Mbed TLS, which is built first (make mbedtls).
 build/rpi_libcam_caddx/c/src/backends/rpi_libcam/pipeline.o: CPPFLAGS += $(LIBCAMERA_CFLAGS)
-build/rpi_libcam_caddx/c/src/opticalflow/flow_lk.o: CPPFLAGS += $(OPENCV_ISYSTEM)
-build/rpi_libcam_caddx/c/src/opticalflow/flow_lk.o: override CXXFLAGS += -fexceptions
 # Current libcamera headers use std::span, which needs C++20; the rest stays C++17.
 build/rpi_libcam_caddx/c/src/backends/rpi_libcam/pipeline.o: override CXXFLAGS += -std=gnu++20
 
@@ -552,14 +547,15 @@ $(A8_HOST_TARGET): build/binlog_version.h $(A8_HOST_SOURCES) $(MAVLINK_DEPS) src
 		-o $@ $(filter-out src/backends/siyi/control.cpp,$(filter %.cpp %.o,$^)) -lm -lpthread
 
 $(RPI_HOST_TARGET): CAMERA_BACKEND=rpi_libcam_caddx
-$(RPI_HOST_TARGET): build/binlog_version.h $(RPI_HOST_SOURCES) build/host/flow_lk.o $(MAVLINK_DEPS) build/host/mbedtls/stamp
+$(RPI_HOST_TARGET): build/binlog_version.h $(RPI_HOST_SOURCES) $(MAVLINK_DEPS) build/host/mbedtls/stamp
 	$(call progress,Linking $@)
 	$(HOST_CXX) $(CPPFLAGS) -DCAMERA_APP_UPLOAD_TEST_HOOKS -isystem build/host/mbedtls/include $(APP_CXXFLAGS) -o $@ $(filter %.cpp %.o,$^) \
-		build/host/mbedtls/lib/libmbedtls.a build/host/mbedtls/lib/libmbedx509.a build/host/mbedtls/lib/libtfpsacrypto.a $(OPENCV_LIBS) -lm -lpthread
+		build/host/mbedtls/lib/libmbedtls.a build/host/mbedtls/lib/libmbedx509.a build/host/mbedtls/lib/libtfpsacrypto.a -lm -lpthread
 
-build/host/flow_lk.o: src/opticalflow/flow_lk.cpp include/camera_app/optical_flow.h
-	mkdir -p $(@D)
-	$(HOST_CXX) $(DEPFLAGS) -Iinclude $(OPENCV_ISYSTEM) $(APP_CXXFLAGS) -fexceptions -c $< -o $@
+.PHONY: opticalflow-test
+opticalflow-test:
+	$(MAKE) -C $(OPTICALFLOW_ROOT) test
+test: opticalflow-test
 
 build/mt11_overlay.o: src/backends/mt11/overlay.cpp
 	mkdir -p build
